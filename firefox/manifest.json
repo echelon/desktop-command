@@ -1,0 +1,12 @@
+{
+  "manifest_version": 2,
+  "name": "Desktop Command for Firefox",
+  "version": "0.1.0",
+  "description": "Share open tabs and small previews with your local Desktop Command switcher.",
+  "browser_specific_settings": {
+    "gecko": { "id": "desktop-command@echelon.local", "strict_min_version": "128.0" }
+  },
+  "permissions": ["nativeMessaging", "tabs", "<all_urls>"],
+  "incognito": "not_allowed",
+  "background": { "scripts": ["background.js"] }
+}
