@@ -58,15 +58,23 @@ The server can run without optional permissions. macOS may assign permissions to
 | Automation | Chrome tab IDs, titles, active tabs and URLs. Includes adapters for Safari, Chromium, Brave, Edge and Vivaldi, subject to their scripting support. Safari actions recheck window, tab position and URL. |
 | Ghostty, Terminal and iTerm2 | Scriptable terminal surfaces. Ghostty exposes a stable terminal ID, TTY, working directory and foreground process. Available metadata varies by app and version. |
 | tmux | All panes on owned server sockets, including detached sessions. Focus requires a matching attached terminal TTY. The server checks the server PID, pane PID, window and client, selects the pane, then raises the terminal. Set `DESKTOP_COMMAND_TMUX_SOCKETS` to extra colon-separated socket paths for custom servers. |
-| Firefox | The read-only fallback indexes open tabs from the active profile's recovery file. It can lag and excludes private windows. Install the optional bridge below for live tab control and background previews. |
+| Firefox | With Accessibility, Focus and Close use Firefox’s live tab strip. The server reads titles and URLs from the active profile’s recovery file, which can lag behind new tabs and excludes private windows. The optional extension supplies live tab IDs and background previews. |
 
-### Firefox live controls
+### Browser tab controls
+
+Press **⌘5**, choose a browser, then select a tab. **Focus** brings the tab and its window forward. **Close** opens the normal confirmation view. Mark several tabs to close them together. Chrome uses Automation and restores a minimized window on focus.
+
+Firefox works without an extension when Accessibility is enabled. The server checks the window number and the live tab control before acting. It never clicks a saved tab position or sends a window-wide close shortcut. When macOS hides the tab strip on another Space, an explicit Focus or Close request can switch to that Space through Firefox’s Window menu. Collection never switches Spaces.
+
+If a Firefox window title is ambiguous, switch to its Space and refresh with **⌘R**. Use the extension for tabs with the same title and different URLs in one window, hidden controls, or localized Window and Close labels that the native adapter cannot match.
+
+### Optional Firefox extension
 
 1. Run `make firefox-host`. This registers the local native messaging host under `~/Library/Application Support/Mozilla/NativeMessagingHosts/`. Re-run it if you move the workspace or remove the build directory.
 2. With Desktop Command running, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, then select [firefox/manifest.json](firefox/manifest.json).
-3. Open **Tabs** and refresh. The read-only notice disappears after Firefox connects. Repeat the temporary add-on step after restarting Firefox.
+3. Open **Tabs** and refresh. Desktop Command uses the extension automatically when it connects. Repeat the temporary add-on step after restarting Firefox.
 
-The extension uses browser tab IDs scoped to its profile and checks the URL again before focusing or closing. Its site permission is for tab screenshots. It skips private windows and discarded tabs during preview collection. Chrome uses Automation and needs no extension.
+The extension uses browser tab IDs scoped to its profile and checks the URL again before focusing or closing. Its site permission is for tab screenshots. It skips private windows and discarded tabs during preview collection.
 
 ## How tracking works
 

@@ -17,9 +17,17 @@ function run(argv) {
             for (let i=0; i<ids.length; i++) {
                 const j=ids[i].findIndex(x => String(x) === want);
                 if (j < 0) continue;
-                const w=a.windows[i], t=w.tabs[j];
-                if (String(t.id())!==want || t.url()!==guard) throw Error("Tab changed");
-                return apply(w.tabs.byId(t.id()), () => { w.activeTabIndex=j+1; w.index=1; });
+                // Restoring a minimized window reorders the window list. Pin
+                // subsequent operations to the original window and tab IDs.
+                const w=a.windows.byId(a.windows[i].id()), t=w.tabs[j];
+                if (w.mode()==="incognito" || String(t.id())!==want || t.url()!==guard)
+                    throw Error("Tab changed");
+                return apply(w.tabs.byId(t.id()), () => {
+                    w.activeTabIndex=j+1;
+                    if (w.minimized()) w.minimized=false;
+                    w.index=1;
+                    if (String(w.activeTab.id())!==want) throw Error("Tab moved");
+                });
             }
             throw Error("Gone");
         }

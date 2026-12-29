@@ -2,6 +2,7 @@
 //! Keep the private CGS calls isolated, and use public AppKit for app identity.
 mod cf;
 mod ffi;
+pub mod firefox;
 mod snapshot;
 mod windows;
 

@@ -32,7 +32,7 @@ struct Collector {
     tracker: tracking::Tracker,
     scripts: Worker<mac::App, (mac::App, Result<Vec<automation::Group>>)>,
     sources: HashMap<String, Source>,
-    fallback: Worker<Vec<i32>, HashMap<i32, Vec<automation::Group>>>,
+    fallback: Worker<firefox_index::Scan, HashMap<i32, Vec<automation::Group>>>,
     fallback_at: Instant,
     fallback_groups: HashMap<i32, Vec<automation::Group>>,
     mux: Worker<(), Result<Vec<tmux::Pane>>>,
@@ -91,10 +91,12 @@ impl Collector {
         let current = mac::active();
         let front = mac::front();
         let idle = mac::idle();
-        let switched = front != self.front || self.current != current;
+        let space_changed = self.current != current;
+        let switched = front != self.front || space_changed;
         if self.hub.refresh.swap(false, Ordering::Relaxed) {
             self.force_at = Some(Instant::now() + Duration::from_millis(350));
             self.mux_at = ago();
+            self.fallback_at = ago();
             for s in self.sources.values_mut() {
                 if !s.failed {
                     s.at = ago();
@@ -165,6 +167,7 @@ impl Collector {
         if self.automate
             && self.scripts.ready()
             && (idle < 45.
+                || refresh
                 || switched
                 || apps.iter().any(|a| {
                     automation::driver(&a.bundle).is_some() && !self.sources.contains_key(&a.id())
@@ -229,21 +232,42 @@ impl Collector {
             })
             .collect();
         if !unconnected.is_empty() {
-            inventory
-                .data
-                .snapshot
-                .notices
-                .push("Firefox is read-only · Connect the extension for tab actions".into());
-            if self.fallback_at.elapsed().as_secs() >= if idle > 45. { 45 } else { 15 }
-                && self
-                    .fallback
-                    .submit(unconnected.iter().map(|a| a.pid).collect())
+            let pids = unconnected.iter().map(|a| a.pid).collect::<Vec<_>>();
+            let period = if idle > 45. {
+                45
+            } else if pids.contains(&front) {
+                5
+            } else {
+                15
+            };
+            if (self.fallback_at.elapsed().as_secs() >= period
+                || space_changed
+                || (switched && pids.contains(&front))
+                || refresh)
+                && self.fallback.ready()
+                && self.fallback.submit(firefox_index::Scan {
+                    windows: windows
+                        .iter()
+                        .filter(|w| pids.contains(&w.pid))
+                        .cloned()
+                        .collect(),
+                    pids,
+                })
             {
                 self.fallback_at = Instant::now();
             }
             for app in unconnected {
                 if let Some(groups) = self.fallback_groups.get(&app.pid) {
-                    inventory.add_groups(app, groups, &windows, Some("read-only"), false);
+                    if groups
+                        .iter()
+                        .flat_map(|g| &g.tabs)
+                        .any(|t| t.control.is_none())
+                    {
+                        inventory.data.snapshot.notices.push(
+                            "Some Firefox tabs need Accessibility or the Firefox extension".into(),
+                        );
+                    }
+                    inventory.add_groups(app, groups, &windows, Some("index"), false);
                 }
             }
         }

@@ -27,6 +27,8 @@ pub fn driver(bundle: &str) -> Option<&'static str> {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Group {
+    #[serde(skip)]
+    pub window: Option<u32>,
     pub name: String,
     pub bounds: Option<CgRect>,
     pub tabs: Vec<Tab>,
@@ -35,6 +37,8 @@ pub struct Group {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Tab {
+    #[serde(skip)]
+    pub control: Option<crate::mac::firefox::Target>,
     pub id: String,
     pub title: Option<String>,
     pub url: Option<String>,
@@ -108,6 +112,9 @@ pub fn action(app: &App, op: Op, id: &str, url: &str) -> Result<()> {
 
 /// Match by geometry and title. Don't attach a tab to a random Space on a tie.
 pub fn matching<'a>(group: &Group, windows: &[&'a WindowInfo]) -> Option<&'a WindowInfo> {
+    if let Some(id) = group.window {
+        return windows.iter().copied().find(|w| w.id == id);
+    }
     if windows.len() == 1 {
         return Some(windows[0]);
     }

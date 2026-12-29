@@ -29,6 +29,7 @@ pub enum Target {
     Window(App, u32),
     Script(App, String, String),
     Firefox(String, String, String),
+    FirefoxTab(App, mac::firefox::Target),
     Pane(Pane, Option<(Box<Target>, String)>),
 }
 
@@ -47,6 +48,7 @@ impl Target {
                 pane.act(op, Some(&tty))?;
                 terminal.control(op)
             }
+            Self::FirefoxTab(app, tab) => tab.act(&app, op),
             Self::Firefox(..) => unreachable!(),
         }
     }

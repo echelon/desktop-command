@@ -225,8 +225,12 @@ impl Palette {
                             anchor.and_then(|id| snapshot.items.iter().position(|i| i.id == id));
                         this.index = Index::new(&snapshot);
                         this.snapshot = snapshot;
-                        this.checked
-                            .retain(|id| this.snapshot.items.iter().any(|i| &i.id == id));
+                        this.checked.retain(|id| {
+                            this.snapshot
+                                .items
+                                .iter()
+                                .any(|i| &i.id == id && i.can_close)
+                        });
                         if !delayed {
                             this.status.clear()
                         }
@@ -284,10 +288,22 @@ impl Palette {
         self.rebuild();
     }
 
+    fn unavailable(&self, ix: usize, fallback: &str) -> String {
+        let item = &self.snapshot.items[ix];
+        if item.kind != Kind::Tab {
+            return fallback.into();
+        }
+        if item.detail.is_empty() {
+            format!("{} tab changed · Press ⌘R to refresh", item.app)
+        } else {
+            item.detail.clone()
+        }
+    }
+
     fn toggle(&mut self, ix: usize) {
         let item = &self.snapshot.items[ix];
         if !item.can_close {
-            self.status = "Close unavailable for this item".into();
+            self.status = self.unavailable(ix, "Close unavailable for this item");
             return;
         }
         if !self.checked.remove(&item.id) {
@@ -310,12 +326,15 @@ impl Palette {
                 .items
                 .iter()
                 .enumerate()
-                .filter(|(_, item)| self.checked.contains(&item.id))
+                .filter(|(_, item)| item.can_close && self.checked.contains(&item.id))
                 .map(|(ix, _)| ix)
                 .collect()
         };
         if self.review.is_empty() {
-            self.status = "Close unavailable for this item".into()
+            self.status = self
+                .selected()
+                .map(|ix| self.unavailable(ix, "Close unavailable for this item"))
+                .unwrap_or_default()
         }
     }
 
@@ -332,7 +351,15 @@ impl Palette {
                 .collect()
         };
         if indices.is_empty() {
-            self.status = "Focus unavailable · Check permissions or terminal attachment".into();
+            self.status = self
+                .selected()
+                .map(|ix| {
+                    self.unavailable(
+                        ix,
+                        "Focus unavailable · Check permissions or terminal attachment",
+                    )
+                })
+                .unwrap_or_default();
             cx.notify();
             return;
         }
@@ -392,6 +419,9 @@ impl Palette {
                                     *old = new
                                 } else {
                                     old.focused = false;
+                                    if old.kind == Kind::Tab {
+                                        old.detail.clear()
+                                    }
                                     old.can_focus = false;
                                     old.can_close = false
                                 }
@@ -861,6 +891,7 @@ impl Palette {
         } else {
             "Close"
         };
+        let can_close = item.can_close || !self.checked.is_empty();
         let close_label = if self.checked.is_empty() {
             kind.to_string()
         } else {
@@ -945,12 +976,16 @@ impl Palette {
                         )),
                     )
                     .child(
-                        control("close", close_label, RED, 0x3c282e).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.begin_close();
-                                cx.notify()
-                            },
-                        )),
+                        control(
+                            "close",
+                            close_label,
+                            if can_close { RED } else { MUTED },
+                            if can_close { 0x3c282e } else { LINE },
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.begin_close();
+                            cx.notify()
+                        })),
                     ),
             )
     }
@@ -1092,15 +1127,14 @@ impl Render for Palette {
                     .size_full(),
                 )
             });
-        let hint = if self.status.is_empty()
-            && self.selected().is_some_and(|i| {
-                !self.snapshot.items[i].can_focus && self.snapshot.items[i].kind == Kind::Tab
-            }) {
-            "Firefox · Connect the extension for tab focus and close".into()
-        } else if self.status.is_empty() {
-            "↑ ↓   Navigate      ↵   Focus      ⌃Space   Mark      ⌘⌫   Review close      Tab   Views".into()
-        } else {
+        let hint = if !self.status.is_empty() {
             self.status.clone()
+        } else if let Some(ix) = self.selected().filter(|&i| {
+            !self.snapshot.items[i].can_focus && self.snapshot.items[i].kind == Kind::Tab
+        }) {
+            self.unavailable(ix, "")
+        } else {
+            "↑ ↓   Navigate      ↵   Focus      ⌃Space   Mark      ⌘⌫   Review close      Tab   Views".into()
         };
         panel
             .child(self.header(cx))

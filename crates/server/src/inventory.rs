@@ -138,6 +138,8 @@ impl Inventory {
         firefox: Option<&str>,
         fresh: bool,
     ) {
+        let indexed = firefox == Some("index");
+        let accessible = indexed && mac::trusted();
         let available: Vec<_> = windows.iter().filter(|w| w.pid == app.pid).collect();
         for group in groups {
             let window = automation::matching(group, &available);
@@ -174,8 +176,8 @@ impl Inventory {
                     spaces: p.map(|x| x.spaces.clone()).unwrap_or_default(),
                     focused: tab.selected && p.is_some_and(|x| x.focused),
                     visible: (tab.selected || tab.showing) && p.is_some_and(|x| x.visible),
-                    can_focus: firefox != Some("read-only"),
-                    can_close: firefox != Some("read-only"),
+                    can_focus: !indexed || (accessible && tab.control.is_some()),
+                    can_close: !indexed || (accessible && tab.control.is_some()),
                     ..Default::default()
                 };
                 item.times.used = tab.used;
@@ -184,7 +186,7 @@ impl Inventory {
                         && w.title.as_ref().is_some_and(|t| t.contains(&group.name));
                     if tab.selected
                         && ((firefox.is_none() && (fresh || title_matches))
-                            || (firefox == Some("read-only") && title_matches))
+                            || (indexed && title_matches))
                     {
                         self.add_recipient(w.id, &item);
                     }
@@ -195,12 +197,18 @@ impl Inventory {
                         (self.data.snapshot.items.len(), window.map_or(0, |w| w.id)),
                     );
                 }
-                if firefox == Some("read-only") {
-                    item.detail = "Connect the Firefox extension for tab controls".into();
-                    self.data.snapshot.items.push(item);
-                    continue;
-                }
-                let target = if let Some(key) = firefox {
+                let target = if indexed {
+                    let Some(target) = tab.control.as_ref().filter(|_| accessible) else {
+                        item.detail = if accessible {
+                            "Firefox could not identify this tab · Refresh on its Space or connect the extension"
+                        } else {
+                            "Enable Accessibility or connect the Firefox extension for tab controls"
+                        }.into();
+                        self.data.snapshot.items.push(item);
+                        continue;
+                    };
+                    Target::FirefoxTab(app.clone(), target.clone())
+                } else if let Some(key) = firefox {
                     Target::Firefox(key.into(), tab.id.clone(), url)
                 } else {
                     Target::Script(app.clone(), tab.id.clone(), url)
@@ -323,6 +331,7 @@ mod tests {
                 ..Default::default()
             });
             let group = Group {
+                window: None,
                 name: "Rust".into(),
                 bounds: None,
                 tabs: vec![Tab {
